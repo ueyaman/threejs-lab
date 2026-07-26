@@ -284,6 +284,15 @@ window.__cheer = () => {     // お姉さんたちの黄色い歓声(◯ブー�
   }
 };
 
+/* bar が属する「dr<8 の連続帯」の長さを返す(帯に属さなければ 0)— 吹雪は 3 小節以上の本格ブレイクだけ */
+function dreamBand(b) {
+  if ((BAR_E.dr[b] ?? 99) >= 8) return 0;
+  let s = b, e = b;
+  while (s > 0 && (BAR_E.dr[s - 1] ?? 99) < 8) s--;
+  while (e < TOTAL_BARS - 1 && (BAR_E.dr[e + 1] ?? 99) < 8) e++;
+  return e - s + 1;
+}
+
 /* ---------- 数式拍クロック(rAF から毎フレーム: musT → 拍/小節/セクション → state) ---------- */
 let lastBarSeen = -1, lastBeatSeen = -1, lastHalfSeen = -1, voIdx = 0, lastMt = -1;
 window.musicClock = (now) => {
@@ -315,8 +324,8 @@ window.musicClock = (now) => {
     if (syE >= 18) state.lastStab = toWall(PHASE + bar * BAR_LEN);   // リフが立つ小節は白熱
     // キックの無い小節 = ドリームモード(ピアノ/ブレイクの装い)。
     // 1 小節だけ先読み(~1.7s): 帯の直前から降り始める = 「少しだけ早い」(2 小節だと曲と無関係に見える — ユーザー裁定)
-    // 冒頭のピアノ帯(bar 0-13)は除外: 幕開けは吹雪・浮遊なしでジュリアナドカーンに集中(ユーザー裁定)
-    state.dream = bar >= 14 && (drE < 8 || (BAR_E.dr[(bar + 1) % TOTAL_BARS] ?? 0) < 8);
+    // 冒頭のピアノ帯(bar 0-13)は除外 + 3 小節以上続く本格ブレイク帯のみ(短い帯まで降らすと吹雪が連発して退屈 — ユーザー裁定)
+    state.dream = bar >= 14 && (dreamBand(bar) >= 3 || dreamBand((bar + 1) % TOTAL_BARS) >= 3);
   }
   const beatI = Math.floor(beatF);
   if (beatI !== lastBeatSeen) {                  // 拍頭
