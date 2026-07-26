@@ -882,8 +882,8 @@ const towerMat = new THREE.ShaderMaterial({
       float fail = mix(0.25, 1.0, step(0.05, fract(hash11(vPhase * 3.3) * 17.7 + uNow * 0.09)));   // たまに消えかける管
       float breathe = uDreamE * (0.14 + 0.17 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: ほのかにゆっくり波打つ呼吸
       // DIM(短いピアノ帯): 街の灯りが落ち、ところどころのビルが蛍のようにゆっくり非同期で明滅
-      float dimGate = smoothstep(0.70, 0.82, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(duty ~27%)・明 = 2.8 倍の白熱級(メリハリ)
+      float dimGate = step(0.78, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 二値明滅: 消灯(真っ暗) or 白熱(2.8 倍)の 2 状態のみ・中間なし
       vec3 col = vColor * (0.85 * flick * fail + pulse * 0.5 + stabF * 0.5 + vSpike * 2.2 + breathe) * dim;   // トゲの先端ほど発光(ウニ)
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.7)), 1.0);
@@ -983,8 +983,8 @@ const silMat = new THREE.ShaderMaterial({
       vec3 col = vec3(0.005, 0.006, 0.014);                       // 黒躯体(透けない)
       float breathe = uDreamE * (0.09 + 0.13 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: 装飾がほのかに呼吸
       // DIM(短いピアノ帯): 装飾も輪郭と同じゲートで沈む(黒躯体はそのまま = シルエットは維持)
-      float dimGate = smoothstep(0.70, 0.82, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(duty ~27%)・明 = 2.8 倍の白熱級(メリハリ)
+      float dimGate = step(0.78, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 二値明滅: 消灯(真っ暗) or 白熱(2.8 倍)の 2 状態のみ・中間なし
       col += vColor * (pat * front * segLit * chat * (0.5 + stabF * 0.3 + breathe) + vSpike * 1.8) * dim;   // ウニのトゲは壁ごと光る
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.6)), 1.0);
@@ -1249,6 +1249,7 @@ const skyMat = new THREE.ShaderMaterial({
       float st = has * smoothstep(0.16, 0.03, length(fract(sp) - 0.5 - off * 0.55));
       float tw = 0.4 + 0.6 * fract(hash21(cell) * 91.7 + uNow * 0.35);
       col += vec3(0.7, 0.9, 1.0) * st * tw * smoothstep(0.05, 0.3, y) * (0.5 + stab * 0.8);
+      col *= 1.0 - min(1.0, uDimE * 1.15);   // 明滅モード: 空も真っ暗(地平線グロー・山・星まで全部闇)
       gl_FragColor = vec4(col, 1.0);
     }
   `,
