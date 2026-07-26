@@ -883,7 +883,7 @@ const towerMat = new THREE.ShaderMaterial({
       float breathe = uDreamE * (0.14 + 0.17 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: ほのかにゆっくり波打つ呼吸
       // DIM(短いピアノ帯): 街の灯りが落ち、ところどころのビルが蛍のようにゆっくり非同期で明滅
       float dimGate = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate * 0.85, uDimE);
+      float dim = mix(1.0, dimGate, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(残光ゼロ)・点灯側はフル発光
       vec3 col = vColor * (0.85 * flick * fail + pulse * 0.5 + stabF * 0.5 + vSpike * 2.2 + breathe) * dim;   // トゲの先端ほど発光(ウニ)
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.7)), 1.0);
@@ -984,7 +984,7 @@ const silMat = new THREE.ShaderMaterial({
       float breathe = uDreamE * (0.09 + 0.13 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: 装飾がほのかに呼吸
       // DIM(短いピアノ帯): 装飾も輪郭と同じゲートで沈む(黒躯体はそのまま = シルエットは維持)
       float dimGate = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate * 0.85, uDimE);
+      float dim = mix(1.0, dimGate, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(残光ゼロ)・点灯側はフル発光
       col += vColor * (pat * front * segLit * chat * (0.5 + stabF * 0.3 + breathe) + vSpike * 1.8) * dim;   // ウニのトゲは壁ごと光る
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.6)), 1.0);
