@@ -882,8 +882,8 @@ const towerMat = new THREE.ShaderMaterial({
       float fail = mix(0.25, 1.0, step(0.05, fract(hash11(vPhase * 3.3) * 17.7 + uNow * 0.09)));   // たまに消えかける管
       float breathe = uDreamE * (0.14 + 0.17 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: ほのかにゆっくり波打つ呼吸
       // DIM(短いピアノ帯): 街の灯りが落ち、ところどころのビルが蛍のようにゆっくり非同期で明滅
-      float dimGate = step(0.78, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 二値明滅: 消灯(真っ暗) or 白熱(2.8 倍)の 2 状態のみ・中間なし
+      float dimGate = step(0.78, 0.5 + 0.5 * sin(uNow * (2.2 + hash11(vPhase * 2.7) * 2.6) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 4.2, min(1.0, uDimE * 1.15));   // 二値明滅(極端): 消灯(真っ暗) or 白熱(4.2 倍)・1.3-2.6s 周期のバチバチ
       vec3 col = vColor * (0.85 * flick * fail + pulse * 0.5 + stabF * 0.5 + vSpike * 2.2 + breathe) * dim;   // トゲの先端ほど発光(ウニ)
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.7)), 1.0);
@@ -983,8 +983,8 @@ const silMat = new THREE.ShaderMaterial({
       vec3 col = vec3(0.005, 0.006, 0.014);                       // 黒躯体(透けない)
       float breathe = uDreamE * (0.09 + 0.13 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: 装飾がほのかに呼吸
       // DIM(短いピアノ帯): 装飾も輪郭と同じゲートで沈む(黒躯体はそのまま = シルエットは維持)
-      float dimGate = step(0.78, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 二値明滅: 消灯(真っ暗) or 白熱(2.8 倍)の 2 状態のみ・中間なし
+      float dimGate = step(0.78, 0.5 + 0.5 * sin(uNow * (2.2 + hash11(vPhase * 2.7) * 2.6) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 4.2, min(1.0, uDimE * 1.15));   // 二値明滅(極端): 消灯(真っ暗) or 白熱(4.2 倍)・1.3-2.6s 周期のバチバチ
       col += vColor * (pat * front * segLit * chat * (0.5 + stabF * 0.3 + breathe) + vSpike * 1.8) * dim;   // ウニのトゲは壁ごと光る
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.6)), 1.0);
@@ -1543,8 +1543,8 @@ function frame() {
   bendU.uSlope.value += (slopeTarget - bendU.uSlope.value) * Math.min(1, dt * 0.5);
   bendU.uHill.value = (slopeTarget - bendU.uSlope.value) * 0.004;            // 目標との差 = 前方の起伏が見える
   const beat = Math.exp(-Math.max(now - state.lastKick, 0) * 6.0);   // kick エンベロープ(絵の共通脈)
-  const beatDrive = 1 + (beat - 0.42) * 0.75;   // 加減速がビートにシンク: キック直後 +44% / 拍尻 -32% の極端な脈動走行
-  const spdPerBeat = BASE_SPEED * arr.spd * wheelMult * beatDrive * speedCur;
+  const beatDrive = 1 + (beat - 0.42) * 0.75 * (1 - state.dimE);   // 脈動走行(キック +44%/拍尻 -32%)。明滅モード中は中立 = 一定速の疾走
+  const spdPerBeat = BASE_SPEED * arr.spd * wheelMult * beatDrive * speedCur * (1 + state.dimE * 0.55);   // 明滅モードは闇の中を疾走(1.55 倍)
   state.speed = spdPerBeat;
   const v = spdPerBeat * BEATS_PER_SEC;
   camW.x += fwdX * v * vdt;
@@ -1576,7 +1576,7 @@ function frame() {
   // --- ドリームモード(キック無し = ピアノ/ブレイク区間): 光の粒が降り・ネオンが呼吸し・空が月光に ---
   if (!state.paused) state.dreamE += ((state.dream ? 1 : 0) - state.dreamE) * Math.min(1, dt * (state.dream ? 1.6 : 1.1));   // 降り速く・晴れゆっくり(pause で凍結)
   dreamU.uDreamE.value = state.dreamE;
-  if (!state.paused) state.dimE += ((state.dim ? 1 : 0) - state.dimE) * Math.min(1, dt * 1.6);   // ネオン明滅モード(短いピアノ帯)
+  state.dimE = state.dim ? 1 : 0;   // ネオン明滅モード(短いピアノ帯)= ハードカット: 帯に入った瞬間バツンと消灯・出も即時
   dimU.uDimE.value = state.dimE;
   if (state.dreamE > 0.45 && !state.paused && now - lastRain > 0.016) {   // 視界不良の吹雪(~840 粒/s・定常 ~3000)
     lastRain = now;
