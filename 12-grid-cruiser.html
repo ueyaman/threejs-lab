@@ -315,7 +315,8 @@ window.musicClock = (now) => {
     if (syE >= 18) state.lastStab = toWall(PHASE + bar * BAR_LEN);   // リフが立つ小節は白熱
     // キックの無い小節 = ドリームモード(ピアノ/ブレイクの装い)。
     // 1 小節だけ先読み(~1.7s): 帯の直前から降り始める = 「少しだけ早い」(2 小節だと曲と無関係に見える — ユーザー裁定)
-    state.dream = drE < 8 || (BAR_E.dr[(bar + 1) % TOTAL_BARS] ?? 0) < 8;
+    // 冒頭のピアノ帯(bar 0-13)は除外: 幕開けは吹雪・浮遊なしでジュリアナドカーンに集中(ユーザー裁定)
+    state.dream = bar >= 14 && (drE < 8 || (BAR_E.dr[(bar + 1) % TOTAL_BARS] ?? 0) < 8);
   }
   const beatI = Math.floor(beatF);
   if (beatI !== lastBeatSeen) {                  // 拍頭
