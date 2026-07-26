@@ -132,7 +132,8 @@ const state = {
   kickTimes: [-10, -10, -10, -10], kickIdx: 0,   // 地面波紋(直近 4 発)
   archT: -10,                  // アーチ通過フラッシュ
   energy: 0.25,                // 盛り上がり(色温度) — セクション由来を ease 追従
-  dream: false, dreamE: 0,     // キックの無い小節(ピアノ/ブレイク区間)= ドリームモード
+  dream: false, dreamE: 0,     // 3 小節以上のブレイク帯 = ドリームモード(吹雪 + 浮遊)
+  dim: false, dimE: 0,         // 短いピアノ帯(1-2 小節)= ネオン明滅モード(街が沈みビルが蛍のように灯る)
   speed: 0, travel: 0,
 };
 window.__state = state;        // 検証・チューニング用フック(合成 click 禁止・直接操作の鉄則)
@@ -322,10 +323,11 @@ window.musicClock = (now) => {
     if (sec !== state.section) { state.section = sec; if (window.sectionCut) window.sectionCut(); }
     if (window.barCut) window.barCut(sec, bar - s.bar);
     if (syE >= 18) state.lastStab = toWall(PHASE + bar * BAR_LEN);   // リフが立つ小節は白熱
-    // キックの無い小節 = ドリームモード(ピアノ/ブレイクの装い)。
-    // 1 小節だけ先読み(~1.7s): 帯の直前から降り始める = 「少しだけ早い」(2 小節だと曲と無関係に見える — ユーザー裁定)
-    // 冒頭のピアノ帯(bar 0-13)は除外 + 3 小節以上続く本格ブレイク帯のみ(短い帯まで降らすと吹雪が連発して退屈 — ユーザー裁定)
-    state.dream = bar >= 14 && (dreamBand(bar) >= 3 || dreamBand((bar + 1) % TOTAL_BARS) >= 3);
+    // キックの無い小節の演出(1 小節先読み・冒頭 bar 0-13 は除外 — ユーザー裁定):
+    //   3 小節以上の本格ブレイク帯 = dream(吹雪 + 浮遊) / 短い帯(1-2 小節) = dim(ネオン明滅・道路の光だけが基調)
+    const bandN = dreamBand(bar), bandN1 = dreamBand((bar + 1) % TOTAL_BARS);
+    state.dream = bar >= 14 && (bandN >= 3 || bandN1 >= 3);
+    state.dim = bar >= 14 && !state.dream && (bandN > 0 || bandN1 > 0);
   }
   const beatI = Math.floor(beatF);
   if (beatI !== lastBeatSeen) {                  // 拍頭
@@ -497,6 +499,9 @@ const bwU = { uBwT: { value: -10 }, uBwAmp: { value: 0 } };
 
 /* --- ドリームモード(キック無し小節)の強度 — 建物ネオンの呼吸に配る --- */
 const dreamU = { uDreamE: { value: 0 } };
+
+/* --- ネオン明滅モード(短いピアノ帯)の強度 — 街が沈み、ところどころのビルが蛍のように灯る --- */
+const dimU = { uDimE: { value: 0 } };
 
 /* --- 色: 統一しない(ユーザー裁定「きれいだけど猥雑」)。塔・看板・ヤシがそれぞれ勝手な色で灯る
        80s ネオン 7 色パレット。道(グリッド・エッジ)だけはシアンの導線として整えておく --- */
@@ -807,7 +812,7 @@ function makeBuildingGeos() {
 }
 const towerMat = new THREE.ShaderMaterial({
   uniforms: {
-    ...bendU, ...headU, ...bwU, ...dreamU,
+    ...bendU, ...headU, ...bwU, ...dreamU, ...dimU,
     uNow: { value: 0 },
     uKickT1: { value: -10 }, uStabT: { value: -10 }, uKickE: { value: 0 }, uSwayT: { value: 0 },
   },
@@ -867,7 +872,7 @@ const towerMat = new THREE.ShaderMaterial({
   `,
   fragmentShader: /* glsl */`
     precision highp float;
-    uniform float uNow, uKickT1, uStabT, uDreamE;
+    uniform float uNow, uKickT1, uStabT, uDreamE, uDimE;
     varying vec3 vColor; varying float vFade; varying float vPhase; varying float vSpike;
     float hash11(float p) { return fract(sin(p * 127.1) * 43758.5453); }
     void main() {
@@ -876,7 +881,10 @@ const towerMat = new THREE.ShaderMaterial({
       float flick = 0.86 + 0.14 * sin(uNow * (1.5 + hash11(vPhase) * 4.0) + vPhase);
       float fail = mix(0.25, 1.0, step(0.05, fract(hash11(vPhase * 3.3) * 17.7 + uNow * 0.09)));   // たまに消えかける管
       float breathe = uDreamE * (0.14 + 0.17 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: ほのかにゆっくり波打つ呼吸
-      vec3 col = vColor * (0.85 * flick * fail + pulse * 0.5 + stabF * 0.5 + vSpike * 2.2 + breathe);   // トゲの先端ほど発光(ウニ)
+      // DIM(短いピアノ帯): 街の灯りが落ち、ところどころのビルが蛍のようにゆっくり非同期で明滅
+      float dimGate = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 0.85, uDimE);
+      vec3 col = vColor * (0.85 * flick * fail + pulse * 0.5 + stabF * 0.5 + vSpike * 2.2 + breathe) * dim;   // トゲの先端ほど発光(ウニ)
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.7)), 1.0);
     }
@@ -885,7 +893,7 @@ const towerMat = new THREE.ShaderMaterial({
 // 黒シルエット用マテリアル(不透過 = 背景を遮蔽。前面にネオン装飾パターン)
 const silMat = new THREE.ShaderMaterial({
   uniforms: {
-    ...bendU, ...headU, ...bwU, ...dreamU,
+    ...bendU, ...headU, ...bwU, ...dreamU, ...dimU,
     uNow: { value: 0 },
     uBeatT: { value: -10 }, uStabT: { value: -10 }, uKickE: { value: 0 }, uSwayT: { value: 0 },
   },
@@ -945,7 +953,7 @@ const silMat = new THREE.ShaderMaterial({
   `,
   fragmentShader: /* glsl */`
     precision highp float;
-    uniform float uNow, uBeatT, uStabT, uDreamE;
+    uniform float uNow, uBeatT, uStabT, uDreamE, uDimE;
     varying vec3 vColor; varying float vFade; varying float vPhase; varying float vSpike;
     varying vec3 vPos; varying vec3 vNn;
     float hash11(float p) { return fract(sin(p * 127.1) * 43758.5453); }
@@ -974,8 +982,10 @@ const silMat = new THREE.ShaderMaterial({
       float stabF = exp(-max(uNow - uStabT, 0.0) * 4.0);
       vec3 col = vec3(0.005, 0.006, 0.014);                       // 黒躯体(透けない)
       float breathe = uDreamE * (0.09 + 0.13 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: 装飾がほのかに呼吸
-      col += vColor * pat * front * segLit * chat * (0.5 + stabF * 0.3 + breathe);
-      col += vColor * vSpike * 1.8;                               // ウニのトゲは壁ごと光る
+      // DIM(短いピアノ帯): 装飾も輪郭と同じゲートで沈む(黒躯体はそのまま = シルエットは維持)
+      float dimGate = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 0.85, uDimE);
+      col += vColor * (pat * front * segLit * chat * (0.5 + stabF * 0.3 + breathe) + vSpike * 1.8) * dim;   // ウニのトゲは壁ごと光る
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.6)), 1.0);
     }
@@ -1564,6 +1574,8 @@ function frame() {
   // --- ドリームモード(キック無し = ピアノ/ブレイク区間): 光の粒が降り・ネオンが呼吸し・空が月光に ---
   if (!state.paused) state.dreamE += ((state.dream ? 1 : 0) - state.dreamE) * Math.min(1, dt * (state.dream ? 1.6 : 1.1));   // 降り速く・晴れゆっくり(pause で凍結)
   dreamU.uDreamE.value = state.dreamE;
+  if (!state.paused) state.dimE += ((state.dim ? 1 : 0) - state.dimE) * Math.min(1, dt * 1.6);   // ネオン明滅モード(短いピアノ帯)
+  dimU.uDimE.value = state.dimE;
   if (state.dreamE > 0.45 && !state.paused && now - lastRain > 0.016) {   // 視界不良の吹雪(~840 粒/s・定常 ~3000)
     lastRain = now;
     const nR = IS_MOBILE ? 7 : 14;
