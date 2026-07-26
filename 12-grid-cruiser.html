@@ -882,8 +882,8 @@ const towerMat = new THREE.ShaderMaterial({
       float fail = mix(0.25, 1.0, step(0.05, fract(hash11(vPhase * 3.3) * 17.7 + uNow * 0.09)));   // たまに消えかける管
       float breathe = uDreamE * (0.14 + 0.17 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: ほのかにゆっくり波打つ呼吸
       // DIM(短いピアノ帯): 街の灯りが落ち、ところどころのビルが蛍のようにゆっくり非同期で明滅
-      float dimGate = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(残光ゼロ)・点灯側はフル発光
+      float dimGate = smoothstep(0.70, 0.82, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(duty ~27%)・明 = 2.8 倍の白熱級(メリハリ)
       vec3 col = vColor * (0.85 * flick * fail + pulse * 0.5 + stabF * 0.5 + vSpike * 2.2 + breathe) * dim;   // トゲの先端ほど発光(ウニ)
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.7)), 1.0);
@@ -983,8 +983,8 @@ const silMat = new THREE.ShaderMaterial({
       vec3 col = vec3(0.005, 0.006, 0.014);                       // 黒躯体(透けない)
       float breathe = uDreamE * (0.09 + 0.13 * sin(uNow * 0.9 + vPhase * 5.0));   // ドリーム: 装飾がほのかに呼吸
       // DIM(短いピアノ帯): 装飾も輪郭と同じゲートで沈む(黒躯体はそのまま = シルエットは維持)
-      float dimGate = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
-      float dim = mix(1.0, dimGate, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(残光ゼロ)・点灯側はフル発光
+      float dimGate = smoothstep(0.70, 0.82, 0.5 + 0.5 * sin(uNow * (1.1 + hash11(vPhase * 2.7) * 1.3) + vPhase * 17.0));
+      float dim = mix(1.0, dimGate * 2.8, min(1.0, uDimE * 1.15));   // 滅 = 真っ暗(duty ~27%)・明 = 2.8 倍の白熱級(メリハリ)
       col += vColor * (pat * front * segLit * chat * (0.5 + stabF * 0.3 + breathe) + vSpike * 1.8) * dim;   // ウニのトゲは壁ごと光る
       col *= vFade;
       gl_FragColor = vec4(min(col, vec3(1.6)), 1.0);
@@ -1194,6 +1194,7 @@ const skyU = {
   uTravel: { value: 0 }, uNow: { value: 0 },
   uHorizon: { value: new THREE.Color() }, uStabT: { value: -10 }, uEnergy: { value: 0 },
   uEarth: { value: 1.1 },   // 地平線の丸み(画面端で下がる弧)
+  uDimE: { value: 0 },      // ネオン明滅モード: 遠景の窓明かりも闇に落とす
 };
 const skyMat = new THREE.ShaderMaterial({
   depthWrite: false,
@@ -1204,7 +1205,7 @@ const skyMat = new THREE.ShaderMaterial({
   `,
   fragmentShader: /* glsl */`
     precision highp float;
-    uniform float uSlope, uTravel, uNow, uStabT, uEnergy, uEarth;
+    uniform float uSlope, uTravel, uNow, uStabT, uEnergy, uEarth, uDimE;
     uniform vec3 uHorizon;
     varying vec2 vUv;
     float hash21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
@@ -1233,12 +1234,12 @@ const skyMat = new THREE.ShaderMaterial({
       col = mix(col, mix(vec3(0.050, 0.010, 0.028), vec3(0.004, 0.007, 0.018), m2), max(m1, m2) * smoothstep(-0.02, 0.05, y + 0.08));   // 遠山は空に馴染む暗赤紫・ビル影は黒
       float edge1 = m1 * (1.0 - step(vUv.y, ridge1 - 0.0018));
       float edge2 = m2 * (1.0 - step(vUv.y, ridge2 - 0.0016));
-      col += uHorizon * (edge1 * 0.3 + edge2 * 0.45);
+      col += uHorizon * (edge1 * 0.3 + edge2 * 0.45) * (1.0 - uDimE * 0.7);   // 明滅モードでは稜線も薄まる
       // 中景ビルの窓明かり(点々)
       vec2 wsp = vec2(bx * 5.0, (vUv.y - hor) * 240.0);
       float wdot = step(0.80, hash21(floor(wsp) + vec2(0.0, bcell * 0.37)))
                  * m2 * step(vUv.y, ridge2 - 0.006) * step(hor - 0.001, vUv.y);
-      col += uHorizon * wdot * 0.30;   // 遠景の窓明かり(密集)
+      col += uHorizon * wdot * 0.30 * (1.0 - uDimE);   // 遠景の窓明かり(明滅モードでは闇)
       // 星(セル内の点に絞る — セル全体を光らせると四角が浮く)
       float stab = exp(-max(uNow - uStabT, 0.0) * 4.0);
       vec2 sp = vUv * vec2(160.0, 90.0);
@@ -1606,6 +1607,7 @@ function frame() {
   towerMat.uniforms.uSwayT.value = swayT; silMat.uniforms.uSwayT.value = swayT;
   skyU.uTravel.value = state.travel; skyU.uNow.value = now;
   skyU.uStabT.value = state.lastStab; skyU.uEnergy.value = state.energy;
+  skyU.uDimE.value = state.dimE;
 
 
   // --- カメラ: ステア(車線オフセット) + kick シェイク + stab FOV パンチ + ドリーム浮遊 ---
