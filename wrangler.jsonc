@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "threejs-lab",
+  // 違うアカウントでログインしているとデプロイが失敗する
+  "account_id": "ab53ec6e864cb00267c2af2c3d2f54cb",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "bash scripts/build-site.sh" },
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "lab.ueyaman.com", "custom_domain": true }],
+  "workers_dev": true
+}

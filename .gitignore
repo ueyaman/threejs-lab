@@ -96,3 +96,7 @@ assets/12-music/*.wav
 # 12 検証スクショ (throwaway)
 12-verify-*.jpeg
 12-verify-*.png
+
+# Cloudflare — scripts/build-site.sh の出力
+dist/
+.wrangler/
